@@ -22,12 +22,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 8
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      artifact: ${{ steps.bundle.outputs.artifact }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -46,10 +45,24 @@ jobs:
           restore-keys: b21h-market-v1-
       - name: Update cloud snapshot
         run: python3 publish.py
+      - name: Name the artifact for this attempt
+        id: bundle
+        run: echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
         with:
+          name: ${{ steps.bundle.outputs.artifact }}
           path: site
           retention-days: 1
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - name: Deploy GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
