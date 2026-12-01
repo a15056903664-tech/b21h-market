@@ -1,0 +1,55 @@
+name: B2.1-H Pages and market data
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # UTC + 8 (China Standard Time). Avoid the start of each hour.
+    - cron: '27,32,37,42,47,52,57 1 * * 1-5'
+    - cron: '2-57/5 2,5,6 * * 1-5'
+    - cron: '2-32/5 3 * * 1-5'
+    - cron: '7,12,22,42 7 * * 1-5'
+    - cron: '22 8 * * 1-5'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: b21h-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Unpack the site when uploaded through GitHub
+        run: |
+          if [ ! -f publish.py ]; then
+            python3 -m zipfile -e b21h-pages.zip .
+          fi
+      - uses: actions/configure-pages@v5
+      - name: Restore the confirmed market history
+        uses: actions/cache@v4
+        with:
+          path: .market-cache
+          key: b21h-market-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: b21h-market-v1-
+      - name: Update cloud snapshot
+        run: python3 publish.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+          retention-days: 1
+      - name: Deploy GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
